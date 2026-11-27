@@ -64,4 +64,7 @@ public class StudioService {
 
  @Transactional(readOnly=true) public JsonNode read(UUID id) { return view(id,drafts.read(id)); }
 
+ @Transactional(readOnly=true) public JsonNode list() {var result=json.createArrayNode(); for(UUID id:drafts.listIds()) result.add(view(id,drafts.read(id))); return result;}
+ @Transactional(readOnly=true) public JsonNode readRevision(UUID id,UUID revisionId) {return view(id,drafts.readRevision(id,revisionId));}
+
 }

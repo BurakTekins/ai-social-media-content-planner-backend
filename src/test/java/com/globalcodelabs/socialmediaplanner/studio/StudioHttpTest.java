@@ -71,6 +71,8 @@ class StudioHttpTest {
   mvc.perform(patch("/api/studio/v1/drafts/"+draftId).session(session).header("Origin","http://localhost").header("Idempotency-Key","edit-002").contentType("application/json").content(edit.toString())).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_REVISION"));
   var repeat=mvc.perform(patch("/api/studio/v1/drafts/"+draftId).session(session).header("Origin","http://localhost").header("Idempotency-Key","edit-001").contentType("application/json").content(edit.toString())).andExpect(status().isOk()).andReturn();
   assertEquals(json.readTree(edited.getResponse().getContentAsString()),json.readTree(repeat.getResponse().getContentAsString()));
+  mvc.perform(get("/api/studio/v1/drafts").session(session)).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(draftId));
+  mvc.perform(get("/api/studio/v1/drafts/"+draftId+"/revisions/"+revision).session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.caption").value(""));
   verifyNoInteractions(provider);
  }
 }

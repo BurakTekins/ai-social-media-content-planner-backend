@@ -37,6 +37,8 @@ public class StudioController {
  @DeleteMapping("/session") public Map<String,Boolean> logout(HttpServletRequest req) {checkOrigin(req);checkSession(req);req.getSession(false).invalidate();return Map.of("signedOut",true);}
  @GetMapping("/assets/{id}") public JsonNode readAsset(@PathVariable java.util.UUID id,HttpServletRequest req) {checkSession(req);return service.readAsset(id);}
  @GetMapping("/assets/{id}/content") public ResponseEntity<byte[]> assetContent(@PathVariable java.util.UUID id,@RequestParam long expires,@RequestParam String signature,HttpServletRequest req) {checkSession(req);var a=service.readAssetContent(id,expires,signature);return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(a.mimeType())).body(a.content());}
+ @GetMapping("/drafts") public JsonNode list(HttpServletRequest req) {checkSession(req);return service.list();}
+ @GetMapping("/drafts/{id}/revisions/{revisionId}") public JsonNode readRevision(@PathVariable java.util.UUID id,@PathVariable java.util.UUID revisionId,HttpServletRequest req) {checkSession(req);return service.readRevision(id,revisionId);}
  @ExceptionHandler(StudioError.class) ResponseEntity<Map<String,String>> error(StudioError e) {return ResponseEntity.status(e.status).body(Map.of("code",e.code,"message",e.code));}
  @ExceptionHandler(StudioIdempotency.ConflictException.class) ResponseEntity<Map<String,String>> conflict() {return ResponseEntity.status(409).body(Map.of("code","IDEMPOTENCY_CONFLICT","message","Key already used"));}
  @ExceptionHandler(IllegalArgumentException.class) ResponseEntity<Map<String,String>> bad(IllegalArgumentException e) {return ResponseEntity.badRequest().body(Map.of("code","INVALID_REQUEST","message",e.getMessage()));}

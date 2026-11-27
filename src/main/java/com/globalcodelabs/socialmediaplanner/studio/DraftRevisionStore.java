@@ -45,15 +45,31 @@ public class DraftRevisionStore {
         var ids = jdbc.query("SELECT current_revision_id FROM studio_draft WHERE id = ?" + (lock ? " FOR UPDATE" : ""),
                 (rs, n) -> rs.getObject(1, UUID.class), draftId);
         if (ids.isEmpty()) throw new NoSuchElementException("Draft not found");
-        return jdbc.queryForObject("SELECT brief, sources::text, caption, overlay::text, image_asset_id FROM studio_draft_revision WHERE id = ? AND draft_id = ?",
+        return loadRevision(draftId, ids.getFirst());
+    }
+
+    @Transactional(readOnly = true)
+    public java.util.List<UUID> listIds() {
+        return jdbc.query("SELECT id FROM studio_draft ORDER BY updated_at DESC, id", (rs, n) -> rs.getObject(1, UUID.class));
+    }
+
+    @Transactional(readOnly = true)
+    public DraftRevision readRevision(UUID draftId, UUID revisionId) {
+        return loadRevision(draftId, revisionId);
+    }
+
+    private DraftRevision loadRevision(UUID draftId, UUID revisionId) {
+        var revisions = jdbc.query("SELECT brief, sources::text, caption, overlay::text, image_asset_id FROM studio_draft_revision WHERE id = ? AND draft_id = ?",
                 (rs, n) -> {
                     try {
-                        return new DraftRevision(ids.getFirst(), rs.getString(1), (ArrayNode) json.readTree(rs.getString(2)),
+                        return new DraftRevision(revisionId, rs.getString(1), (ArrayNode) json.readTree(rs.getString(2)),
                                 rs.getString(3), (ObjectNode) json.readTree(rs.getString(4)), rs.getObject(5, UUID.class));
                     } catch (JsonProcessingException e) {
                         throw new IllegalStateException("Invalid persisted revision", e);
                     }
-                }, ids.getFirst(), draftId);
+                }, revisionId, draftId);
+        if (revisions.isEmpty()) throw new NoSuchElementException("Revision not found");
+        return revisions.getFirst();
     }
 
     private void insertRevision(UUID draftId, DraftRevision revision) {
