@@ -36,8 +36,10 @@ class StudioHttpTest {
  @DynamicPropertySource static void db(DynamicPropertyRegistry p) { p.add("spring.datasource.url",db::getJdbcUrl); p.add("spring.datasource.username",db::getUsername); p.add("spring.datasource.password",db::getPassword); }
  @Configuration(proxyBeanMethods=false) @EnableAutoConfiguration @EntityScan(basePackageClasses=ApplicationSetting.class) @EnableJpaRepositories(basePackageClasses=ApplicationSettingRepository.class)
  @Import({DraftRevisionStore.class,StudioAssetStore.class,StudioAssetValidator.class,StudioIdempotency.class,StudioService.class,StudioController.class}) static class Config {}
- @Autowired MockMvc mvc; @Autowired ObjectMapper json; @MockitoBean AiProviderClient provider;
+ @Autowired MockMvc mvc; @Autowired ObjectMapper json; @MockitoBean AiProviderClient provider; @MockitoBean com.globalcodelabs.socialmediaplanner.infrastructure.extraction.DefaultSourceTextExtractor extractor;
  @Test void posterAndPdfRoundTrip() throws Exception {
+  org.mockito.Mockito.when(extractor.extractDocumentBytes(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any())).thenReturn("Program");
+  org.mockito.Mockito.when(extractor.extract(org.mockito.ArgumentMatchers.eq(com.globalcodelabs.socialmediaplanner.domain.enums.ContentSourceType.LINK),org.mockito.ArgumentMatchers.eq("https://example.org/info"))).thenReturn("Event information");
   var login=mvc.perform(post("/api/studio/v1/session").header("Origin","http://localhost").contentType("application/json").content("{\"password\":\"test-password\"}")).andExpect(status().isOk()).andReturn();
   var session=(org.springframework.mock.web.MockHttpSession) login.getRequest().getSession(false);
   var poster = new ByteArrayOutputStream(); ImageIO.write(new BufferedImage(2,2,BufferedImage.TYPE_INT_RGB),"png",poster);
@@ -86,6 +88,15 @@ class StudioHttpTest {
   assertEquals("Concert",partialResult.path("overlay").path("title").asText());
   assertFalse(partialResult.has("imageAssetId"));
   assertEquals(posterId,partialResult.path("sources").get(0).path("assetId").asText());
+  var docxBytes=new ByteArrayOutputStream();
+  try(var docx=new org.apache.poi.xwpf.usermodel.XWPFDocument()) {docx.createParagraph().createRun().setText("Concert schedule");docx.write(docxBytes);}
+  var docxUpload=mvc.perform(multipart("/api/studio/v1/assets").file(new MockMultipartFile("file","program.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document",docxBytes.toByteArray())).session(session).header("Origin","http://localhost").header("Idempotency-Key","docx-upload-001")).andExpect(status().isCreated()).andReturn();
+  String docxId=json.readTree(docxUpload.getResponse().getContentAsString()).path("id").asText();
+  var docxDraft=json.createObjectNode(); docxDraft.putArray("sources").addObject().put("kind","DOCUMENT").put("assetId",docxId);
+  mvc.perform(post("/api/studio/v1/drafts").session(session).header("Origin","http://localhost").header("Idempotency-Key","docx-draft-001").contentType("application/json").content(docxDraft.toString())).andExpect(status().isCreated()).andExpect(jsonPath("$.sources[0].assetId").value(docxId));
+  var web=json.createObjectNode(); web.putArray("sources").addObject().put("kind","WEB_URL").put("url","https://example.org/info");
+  mvc.perform(post("/api/studio/v1/drafts").session(session).header("Origin","http://localhost").header("Idempotency-Key","web-draft-001").contentType("application/json").content(web.toString())).andExpect(status().isCreated()).andExpect(jsonPath("$.sources[0].url").value("https://example.org/info"));
+  org.mockito.Mockito.verify(extractor).extract(com.globalcodelabs.socialmediaplanner.domain.enums.ContentSourceType.LINK,"https://example.org/info");
   verifyNoInteractions(provider);
  }
 }

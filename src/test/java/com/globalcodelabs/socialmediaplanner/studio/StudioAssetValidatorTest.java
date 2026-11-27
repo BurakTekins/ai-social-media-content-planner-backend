@@ -46,4 +46,21 @@ class StudioAssetValidatorTest {
         assertThrows(IllegalArgumentException.class, () -> validator.validate("scan.pdf", "application/pdf", bytes.toByteArray()));
         assertThrows(IllegalArgumentException.class, () -> validator.validate("poster.pdf", "image/png", bytes.toByteArray()));
     }
+    @Test void acceptsDocxAndUtf8TextAndRejectsInvalidContent() throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        try (var doc = new org.apache.poi.xwpf.usermodel.XWPFDocument()) {
+            doc.createParagraph().createRun().setText("Concert program");
+            doc.write(bytes);
+        }
+        String mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        validator.validate("program.docx", mime, bytes.toByteArray());
+        var properties = new com.globalcodelabs.socialmediaplanner.infrastructure.extraction.ExtractionProperties();
+        properties.setLinkTimeout(java.time.Duration.ofSeconds(1));
+        var extractor = new com.globalcodelabs.socialmediaplanner.infrastructure.extraction.DefaultSourceTextExtractor(null, properties);
+        assertTrue(extractor.extractDocumentBytes("docx", bytes.toByteArray()).contains("Concert program"));
+        validator.validate("program.txt", "text/plain", "Program 21:00".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("program.txt", "text/plain", new byte[]{(byte)0xff}));
+        assertThrows(IllegalArgumentException.class, () -> validator.validate("program.docx", mime, new byte[]{1, 2, 3}));
+    }
+
 }

@@ -11,8 +11,8 @@ import java.util.UUID;
 
 @Service
 public class StudioService {
- private final StudioAssetStore assets; private final DraftRevisionStore drafts; private final StudioIdempotency keys; private final ObjectMapper json; private final String origin; private final byte[] signingKey = new byte[32];
- public StudioService(StudioAssetStore assets, DraftRevisionStore drafts, StudioIdempotency keys, ObjectMapper json, @Value("${studio.origin:http://localhost:8080}") String origin) {this.assets=assets;this.drafts=drafts;this.keys=keys;this.json=json;this.origin=origin; new java.security.SecureRandom().nextBytes(signingKey);}
+ private final StudioAssetStore assets; private final DraftRevisionStore drafts; private final StudioIdempotency keys; private final ObjectMapper json; private final String origin; private final com.globalcodelabs.socialmediaplanner.infrastructure.extraction.DefaultSourceTextExtractor extractor; private final byte[] signingKey = new byte[32];
+ public StudioService(StudioAssetStore assets, DraftRevisionStore drafts, StudioIdempotency keys, ObjectMapper json, @Value("${studio.origin:http://localhost:8080}") String origin, com.globalcodelabs.socialmediaplanner.infrastructure.extraction.DefaultSourceTextExtractor extractor) {this.extractor=extractor;this.assets=assets;this.drafts=drafts;this.keys=keys;this.json=json;this.origin=origin; new java.security.SecureRandom().nextBytes(signingKey);}
  @Transactional public JsonNode upload(String key, String name, String mime, byte[] content) {
   byte[] prefix=(name.length()+":"+name+mime.length()+":"+mime+":").getBytes(StandardCharsets.UTF_8); byte[] request=new byte[prefix.length+content.length]; System.arraycopy(prefix,0,request,0,prefix.length); System.arraycopy(content,0,request,prefix.length,content.length);
   return keys.execute("operator","uploadAsset",key,request,()->asset(assets.store(name,mime,content),mime));
@@ -59,7 +59,15 @@ public class StudioService {
      if(!source.path("designUrl").asText().startsWith("https://www.canva.com/")) throw new IllegalArgumentException("Invalid Canva URL");
      if(source.has("assetId")) {UUID id=UUID.fromString(source.path("assetId").asText()); if(!assets.read(id).mimeType().startsWith("image/")) throw new IllegalArgumentException("Invalid poster asset"); selected=id; candidates++;}
     }
-    case "DOCUMENT" -> {UUID id=UUID.fromString(source.path("assetId").asText()); if(!assets.read(id).mimeType().equals("application/pdf")) throw new IllegalArgumentException("Invalid document asset");}
+    case "DOCUMENT" -> {
+     UUID id=UUID.fromString(source.path("assetId").asText()); var asset=assets.read(id);
+     String extension=switch(asset.mimeType()) {case "application/pdf" -> "pdf"; case "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> "docx"; case "text/plain" -> "txt"; default -> throw new IllegalArgumentException("Invalid document asset");};
+     extractor.extractDocumentBytes(extension,asset.content());
+    }
+    case "WEB_URL" -> {
+     if(!source.path("url").isTextual()) throw new IllegalArgumentException("URL required");
+     extractor.extract(com.globalcodelabs.socialmediaplanner.domain.enums.ContentSourceType.LINK,source.path("url").asText());
+    }
     case "PHOTO" -> {
      UUID id=UUID.fromString(source.path("assetId").asText());
      if(!assets.read(id).mimeType().startsWith("image/")) throw new IllegalArgumentException("Invalid photo asset");

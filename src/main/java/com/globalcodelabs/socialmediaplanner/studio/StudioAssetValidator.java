@@ -23,6 +23,10 @@ public class StudioAssetValidator {
         String lower = filename.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".pdf") && mime.equals("application/pdf")) {
             validatePdf(content);
+        } else if (lower.endsWith(".docx") && mime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) {
+            validateDocx(content);
+        } else if (lower.endsWith(".txt") && mime.equals("text/plain")) {
+            validateText(content);
         } else if ((lower.endsWith(".png") && mime.equals("image/png")) ||
                 ((lower.endsWith(".jpg") || lower.endsWith(".jpeg")) && mime.equals("image/jpeg"))) {
             validateImage(content, mime);
@@ -37,6 +41,30 @@ public class StudioAssetValidator {
             var stripper = new PDFTextStripper();
             if (stripper.getText(pdf).isBlank()) throw new IllegalArgumentException("PDF has no extractable text");
         } catch (IOException e) { throw new IllegalArgumentException("Invalid PDF", e); }
+    }
+
+    private void validateDocx(byte[] content) {
+        try (var document = new org.apache.poi.xwpf.usermodel.XWPFDocument(new ByteArrayInputStream(content))) {
+            int count = 0;
+            for (var paragraph : document.getParagraphs()) {
+                count = Math.addExact(count, paragraph.getText().length());
+                if (count > 2_000_000) throw new IllegalArgumentException("Document text is too large");
+            }
+            for (var table : document.getTables()) for (var row : table.getRows()) for (var cell : row.getTableCells()) {
+                count = Math.addExact(count, cell.getText().length());
+                if (count > 2_000_000) throw new IllegalArgumentException("Document text is too large");
+            }
+            if (count == 0) throw new IllegalArgumentException("Document has no extractable text");
+        } catch (IOException | org.apache.poi.openxml4j.exceptions.OLE2NotOfficeXmlFileException e) {
+            throw new IllegalArgumentException("Invalid DOCX", e);
+        }
+    }
+
+    private void validateText(byte[] content) {
+        try {
+            String text = java.nio.charset.StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(content)).toString();
+            if (text.isBlank() || text.indexOf('\0') >= 0 || text.length() > 2_000_000) throw new IllegalArgumentException("Invalid text document");
+        } catch (java.nio.charset.CharacterCodingException e) { throw new IllegalArgumentException("Invalid UTF-8 document", e); }
     }
 
     private void validateImage(byte[] content, String mime) {

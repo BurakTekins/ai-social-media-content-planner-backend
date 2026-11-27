@@ -126,6 +126,19 @@ public class DefaultSourceTextExtractor {
         };
     }
 
+    /** Extracts text from an already validated private document without exposing its storage key. */
+    public String extractDocumentBytes(String extension, byte[] content) {
+        String text = switch (extension.toLowerCase(Locale.ROOT)) {
+            case "pdf" -> extractPdf(content);
+            case "docx" -> extractDocx(content);
+            case "txt" -> new String(content, StandardCharsets.UTF_8);
+            default -> throw new IllegalArgumentException("Unsupported document extension: " + extension);
+        };
+        if (text == null || text.isBlank()) throw new IllegalArgumentException("Source does not contain extractable text");
+        if (text.length() > 2_000_000) throw new IllegalArgumentException("Extracted text is too large");
+        return text.trim();
+    }
+
     private String extractPdf(byte[] content) {
         try (PDDocument document = Loader.loadPDF(content)) {
             return new PDFTextStripper().getText(document);
