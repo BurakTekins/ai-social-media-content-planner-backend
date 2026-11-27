@@ -36,18 +36,9 @@ public class StudioService {
   if (!input.isObject() || !input.has("sources") || !input.get("sources").isArray() || input.get("sources").size()>10) throw new IllegalArgumentException("Invalid sources");
   String brief=input.path("brief").asText(""); if (brief.isBlank() && input.get("sources").isEmpty()) throw new IllegalArgumentException("Brief or source required");
   return keys.execute("operator","createDraft",key,input.toString().getBytes(StandardCharsets.UTF_8),()-> {
-   UUID poster=null; int candidates=0;
-   for (JsonNode src:input.get("sources")) {
-    String kind=src.path("kind").asText();
-    if (kind.equals("DOCUMENT") || kind.equals("CANVA")) {
-     if (kind.equals("CANVA") && !src.path("designUrl").asText().startsWith("https://www.canva.com/")) throw new IllegalArgumentException("Invalid Canva URL");
-     if (src.has("assetId")) { UUID id=UUID.fromString(src.get("assetId").asText()); String mime=assets.read(id).mimeType();
-      if (kind.equals("DOCUMENT") && !mime.equals("application/pdf")) throw new IllegalArgumentException("Invalid document asset");
-      if (kind.equals("CANVA")) { if(!mime.startsWith("image/")) throw new IllegalArgumentException("Invalid poster asset"); poster=id; candidates++; }
-     } else if(kind.equals("DOCUMENT")) throw new IllegalArgumentException("Document asset required");
-    } else if (!kind.equals("TEXT") || !src.hasNonNull("text")) throw new IllegalArgumentException("Unsupported source");
-   }
-   UUID draftId=UUID.randomUUID(); var revision=new DraftRevision(UUID.randomUUID(),brief,(com.fasterxml.jackson.databind.node.ArrayNode)input.get("sources"),"",json.createObjectNode(),candidates==1?poster:null);
+   var sources=(com.fasterxml.jackson.databind.node.ArrayNode)input.get("sources");
+   UUID poster=validateSources(sources);
+   UUID draftId=UUID.randomUUID(); var revision=new DraftRevision(UUID.randomUUID(),brief,sources,"",json.createObjectNode(),poster);
    drafts.create(draftId,revision); return view(draftId,revision);
   });
  }
@@ -56,10 +47,47 @@ public class StudioService {
   var o=(com.fasterxml.jackson.databind.node.ObjectNode) out; o.put("caption",r.caption()); o.set("overlay",r.overlay()); if(r.imageAssetId()!=null)o.put("imageAssetId",r.imageAssetId().toString()); o.putArray("scenes"); o.put("reviewState","DRAFT"); o.put("exportStatus","NONE"); return o;
  }
 
+ private UUID validateSources(com.fasterxml.jackson.databind.node.ArrayNode sources) {
+  if(sources.size()>10) throw new IllegalArgumentException("At most ten sources are allowed");
+  UUID selected=null; int candidates=0;
+  for(JsonNode source:sources) {
+   if(!source.isObject()) throw new IllegalArgumentException("Invalid source");
+   String kind=source.path("kind").asText();
+   switch(kind) {
+    case "TEXT" -> { if(!source.path("text").isTextual()) throw new IllegalArgumentException("Text required"); }
+    case "CANVA" -> {
+     if(!source.path("designUrl").asText().startsWith("https://www.canva.com/")) throw new IllegalArgumentException("Invalid Canva URL");
+     if(source.has("assetId")) {UUID id=UUID.fromString(source.path("assetId").asText()); if(!assets.read(id).mimeType().startsWith("image/")) throw new IllegalArgumentException("Invalid poster asset"); selected=id; candidates++;}
+    }
+    case "DOCUMENT" -> {UUID id=UUID.fromString(source.path("assetId").asText()); if(!assets.read(id).mimeType().equals("application/pdf")) throw new IllegalArgumentException("Invalid document asset");}
+    case "PHOTO" -> {
+     UUID id=UUID.fromString(source.path("assetId").asText());
+     if(!assets.read(id).mimeType().startsWith("image/")) throw new IllegalArgumentException("Invalid photo asset");
+     String use=source.path("use").asText();
+     if(!java.util.Set.of("ORIGINAL","REFERENCE","FINAL_DESIGN").contains(use)) throw new IllegalArgumentException("Invalid photo use");
+     if(!use.equals("REFERENCE")) {selected=id; candidates++;}
+    }
+    default -> throw new IllegalArgumentException("Unsupported source");
+   }
+  }
+  return candidates==1?selected:null;
+ }
  @Transactional public JsonNode edit(UUID id, String key, JsonNode input) {
-  if (!input.isObject() || input.size()!=2 || !input.hasNonNull("revisionId") || !input.path("caption").isTextual()) throw new IllegalArgumentException("revisionId and caption required");
+  if (!input.isObject() || input.size()<2 || !input.hasNonNull("revisionId")) throw new IllegalArgumentException("revisionId and an edit are required");
+  var allowed=java.util.Set.of("revisionId","brief","sources","caption","overlay","imageAssetId");
+  input.fieldNames().forEachRemaining(name->{if(!allowed.contains(name)) throw new IllegalArgumentException("Unsupported edit: "+name);});
   UUID expected=UUID.fromString(input.get("revisionId").asText());
-  return keys.execute("operator","editDraft:"+id,key,input.toString().getBytes(StandardCharsets.UTF_8),()->view(id,drafts.editCaption(id,expected,input.get("caption").asText())));
+  return keys.execute("operator","editDraft:"+id,key,input.toString().getBytes(StandardCharsets.UTF_8),()->view(id,drafts.edit(id,expected,current->{
+   String brief=current.brief(); String caption=current.caption(); var sources=current.sources(); var overlay=current.overlay(); UUID image=current.imageAssetId();
+   if(input.has("brief")) {if(!input.get("brief").isTextual()) throw new IllegalArgumentException("Invalid brief"); brief=input.get("brief").asText();}
+   if(input.has("caption")) {if(!input.get("caption").isTextual()) throw new IllegalArgumentException("Invalid caption"); caption=input.get("caption").asText();}
+   if(input.has("sources")) {if(!input.get("sources").isArray()) throw new IllegalArgumentException("Invalid sources"); sources=(com.fasterxml.jackson.databind.node.ArrayNode)input.get("sources"); validateSources(sources);}
+   if(input.has("overlay")) {if(!input.get("overlay").isObject()) throw new IllegalArgumentException("Invalid overlay"); overlay=(com.fasterxml.jackson.databind.node.ObjectNode)input.get("overlay");
+    var names=java.util.Set.of("title","dateText","timeText","logoAssetId"); var fields=overlay.fields(); while(fields.hasNext()) {var field=fields.next(); if(!names.contains(field.getKey()) || !field.getValue().isTextual()) throw new IllegalArgumentException("Invalid overlay field"); if(field.getKey().equals("logoAssetId") && !assets.read(UUID.fromString(field.getValue().asText())).mimeType().startsWith("image/")) throw new IllegalArgumentException("Invalid logo");}
+   }
+   if(input.has("imageAssetId")) {if(input.get("imageAssetId").isNull()) image=null; else {if(!input.get("imageAssetId").isTextual()) throw new IllegalArgumentException("Invalid image"); image=UUID.fromString(input.get("imageAssetId").asText()); if(!assets.read(image).mimeType().startsWith("image/")) throw new IllegalArgumentException("Invalid image");}}
+   return new DraftRevision(UUID.randomUUID(),brief,sources,caption,overlay,image);
+  })));
  }
 
  @Transactional(readOnly=true) public JsonNode read(UUID id) { return view(id,drafts.read(id)); }

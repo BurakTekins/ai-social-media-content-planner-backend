@@ -23,4 +23,4 @@ curl -sS -b cookies.txt -X PATCH -H "Origin: $origin" -H 'Idempotency-Key: edit-
 curl -sS -b cookies.txt "$origin/api/studio/v1/drafts/$id"
 ```
 
-Current slice supports PDF, PNG and JPEG uploads, Canva, PDF and text draft sources, and caption-only edits. It does not yet implement the rest of the Studio contract: other source and edit types, AI generation and budget handling, customer reviews, video, publication or metrics. Asset preview URLs are short-lived and require the operator session; call `readAsset` to renew one. This workflow does not call an AI or social provider.
+Current slice supports PDF, PNG and JPEG uploads, Canva, PDF, photo and text draft sources, and edits to brief, sources, caption, overlay and selected image. It does not yet implement the rest of the Studio contract: other source and edit types, AI generation and budget handling, customer reviews, video, publication or metrics. Asset preview URLs are short-lived and require the operator session; call `readAsset` to renew one. This workflow does not call an AI or social provider.

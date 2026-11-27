@@ -73,6 +73,19 @@ class StudioHttpTest {
   assertEquals(json.readTree(edited.getResponse().getContentAsString()),json.readTree(repeat.getResponse().getContentAsString()));
   mvc.perform(get("/api/studio/v1/drafts").session(session)).andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(draftId));
   mvc.perform(get("/api/studio/v1/drafts/"+draftId+"/revisions/"+revision).session(session)).andExpect(status().isOk()).andExpect(jsonPath("$.caption").value(""));
+  var photoDraft=json.createObjectNode().put("brief","Photo brief");
+  photoDraft.putArray("sources").addObject().put("kind","PHOTO").put("use","ORIGINAL").put("assetId",posterId);
+  var photoResponse=mvc.perform(post("/api/studio/v1/drafts").session(session).header("Origin","http://localhost").header("Idempotency-Key","photo-draft-001").contentType("application/json").content(photoDraft.toString())).andExpect(status().isCreated()).andReturn();
+  var photo=json.readTree(photoResponse.getResponse().getContentAsString());
+  assertEquals(posterId,photo.get("imageAssetId").asText());
+  var partial=json.createObjectNode().put("revisionId",photo.get("revisionId").asText()).put("brief","Revised brief");
+  partial.putObject("overlay").put("title","Concert"); partial.putNull("imageAssetId");
+  var partialResponse=mvc.perform(patch("/api/studio/v1/drafts/"+photo.get("id").asText()).session(session).header("Origin","http://localhost").header("Idempotency-Key","photo-edit-001").contentType("application/json").content(partial.toString())).andExpect(status().isOk()).andReturn();
+  var partialResult=json.readTree(partialResponse.getResponse().getContentAsString());
+  assertEquals("Revised brief",partialResult.path("brief").asText());
+  assertEquals("Concert",partialResult.path("overlay").path("title").asText());
+  assertFalse(partialResult.has("imageAssetId"));
+  assertEquals(posterId,partialResult.path("sources").get(0).path("assetId").asText());
   verifyNoInteractions(provider);
  }
 }

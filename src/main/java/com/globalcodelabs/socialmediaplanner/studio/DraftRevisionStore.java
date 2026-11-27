@@ -41,6 +41,16 @@ public class DraftRevisionStore {
         return next;
     }
 
+    @Transactional
+    public DraftRevision edit(UUID draftId, UUID expected, java.util.function.UnaryOperator<DraftRevision> transform) {
+        var current = load(draftId, true);
+        if (!current.id().equals(expected)) throw new DraftRevision.StaleRevisionException(current.id());
+        var next = transform.apply(current);
+        insertRevision(draftId, next);
+        jdbc.update("UPDATE studio_draft SET current_revision_id = ?, updated_at = now() WHERE id = ?", next.id(), draftId);
+        return next;
+    }
+
     private DraftRevision load(UUID draftId, boolean lock) {
         var ids = jdbc.query("SELECT current_revision_id FROM studio_draft WHERE id = ?" + (lock ? " FOR UPDATE" : ""),
                 (rs, n) -> rs.getObject(1, UUID.class), draftId);
