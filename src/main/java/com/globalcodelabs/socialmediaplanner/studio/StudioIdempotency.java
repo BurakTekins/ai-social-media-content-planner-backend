@@ -44,7 +44,30 @@ public class StudioIdempotency {
         JsonNode result = action.get();
         jdbc.update("INSERT INTO studio_idempotency(principal, operation, idempotency_key, request_hash, response_status, response_body) VALUES (?,?,?,?,?,CAST(? AS jsonb))",
                 principal, operation, key, digest, 200, result.toString());
-        return result;
+        try { return mapper.readTree(result.toString()); }
+        catch (Exception e) { throw new IllegalStateException("Invalid generated response", e); }
+    }
+
+    /** JSON object member order does not change the meaning of a request. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public JsonNode executeJson(String principal, String operation, String key, JsonNode request, Supplier<JsonNode> action) {
+        return execute(principal, operation, key, canonical(request).toString().getBytes(StandardCharsets.UTF_8), action);
+    }
+
+    private JsonNode canonical(JsonNode value) {
+        if (value.isObject()) {
+            var sorted = mapper.createObjectNode();
+            var names = new java.util.TreeSet<String>();
+            value.fieldNames().forEachRemaining(names::add);
+            names.forEach(name -> sorted.set(name, canonical(value.get(name))));
+            return sorted;
+        }
+        if (value.isArray()) {
+            var array = mapper.createArrayNode();
+            value.forEach(element -> array.add(canonical(element)));
+            return array;
+        }
+        return value;
     }
 
     private static String hash(byte[] request) {

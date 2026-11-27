@@ -81,4 +81,15 @@ class DraftRevisionStoreTest {
                 "operator", "createDraft", "request-1", new byte[]{2}, () -> mapper.createObjectNode()));
     }
 
+    @Test void jsonIdempotencyIgnoresObjectOrderButPreservesArrayOrder() throws Exception {
+        var first=mapper.readTree("{\"items\":[{\"a\":1,\"b\":2},3]}");
+        var same=mapper.readTree("{\"items\":[{\"b\":2,\"a\":1},3]}");
+        var changed=mapper.readTree("{\"items\":[3,{\"a\":1,\"b\":2}]}");
+        var calls=new java.util.concurrent.atomic.AtomicInteger();
+        var result=idempotency.executeJson("operator","test-json","nested-key-001",first,()->{calls.incrementAndGet();return mapper.createObjectNode().put("ok",true);});
+        assertEquals(result,idempotency.executeJson("operator","test-json","nested-key-001",same,()->{calls.incrementAndGet();return mapper.createObjectNode();}));
+        assertEquals(1,calls.get());
+        assertThrows(StudioIdempotency.ConflictException.class,()->idempotency.executeJson("operator","test-json","nested-key-001",changed,()->mapper.createObjectNode()));
+    }
+
 }

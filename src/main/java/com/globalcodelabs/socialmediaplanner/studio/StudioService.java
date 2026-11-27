@@ -35,7 +35,7 @@ public class StudioService {
  @Transactional public JsonNode create(String key, JsonNode input) {
   if (!input.isObject() || !input.has("sources") || !input.get("sources").isArray() || input.get("sources").size()>10) throw new IllegalArgumentException("Invalid sources");
   String brief=input.path("brief").asText(""); if (brief.isBlank() && input.get("sources").isEmpty()) throw new IllegalArgumentException("Brief or source required");
-  return keys.execute("operator","createDraft",key,input.toString().getBytes(StandardCharsets.UTF_8),()-> {
+  return keys.executeJson("operator","createDraft",key,input,()-> {
    var sources=(com.fasterxml.jackson.databind.node.ArrayNode)input.get("sources");
    UUID poster=validateSources(sources);
    UUID draftId=UUID.randomUUID(); var revision=new DraftRevision(UUID.randomUUID(),brief,sources,"",json.createObjectNode(),poster);
@@ -85,7 +85,7 @@ public class StudioService {
   var allowed=java.util.Set.of("revisionId","brief","sources","caption","overlay","imageAssetId");
   input.fieldNames().forEachRemaining(name->{if(!allowed.contains(name)) throw new IllegalArgumentException("Unsupported edit: "+name);});
   UUID expected=UUID.fromString(input.get("revisionId").asText());
-  return keys.execute("operator","editDraft:"+id,key,input.toString().getBytes(StandardCharsets.UTF_8),()->view(id,drafts.edit(id,expected,current->{
+  return keys.executeJson("operator","editDraft:"+id,key,input,()->view(id,drafts.edit(id,expected,current->{
    String brief=current.brief(); String caption=current.caption(); var sources=current.sources(); var overlay=current.overlay(); UUID image=current.imageAssetId();
    if(input.has("brief")) {if(!input.get("brief").isTextual()) throw new IllegalArgumentException("Invalid brief"); brief=input.get("brief").asText();}
    if(input.has("caption")) {if(!input.get("caption").isTextual()) throw new IllegalArgumentException("Invalid caption"); caption=input.get("caption").asText();}
