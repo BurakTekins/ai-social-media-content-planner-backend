@@ -24,3 +24,5 @@ curl -sS -b cookies.txt "$origin/api/studio/v1/drafts/$id"
 ```
 
 Current slice supports PDF, DOCX, UTF-8 text, PNG and JPEG uploads, Canva, document, web URL, photo and text draft sources, and edits to brief, sources, caption, overlay and selected image. It does not yet implement the rest of the Studio contract: other media and edit types, AI generation and budget handling, customer reviews, video, publication or metrics. Asset preview URLs are short-lived and require the operator session; call `readAsset` to renew one. This workflow does not call an AI or social provider.
+
+Migration V15 introduces an internal quote, reservation and job storage foundation. It is not connected to HTTP quote acceptance, a worker, provider billing, or reconciliation yet; do not treat queued fixture records or estimates as actual spend.
