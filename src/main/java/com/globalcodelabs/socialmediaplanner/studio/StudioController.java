@@ -26,13 +26,17 @@ public class StudioController {
   var old=req.getSession(false); if(old!=null) old.invalidate(); var session=req.getSession(true); session.setAttribute("studio.operator",true); session.setMaxInactiveInterval(3600); return Map.of("brandLabel","Pilot");
  }
  @PostMapping(value="/assets",consumes=MediaType.MULTIPART_FORM_DATA_VALUE) public ResponseEntity<JsonNode> upload(@RequestPart("file") MultipartFile file,@RequestHeader("Idempotency-Key") String key,HttpServletRequest req) throws IOException {
-  checkOrigin(req); checkSession(req); return ResponseEntity.status(201).body(service.upload(key,file.getOriginalFilename(),file.getContentType(),file.getBytes()));
+  checkOrigin(req); checkSession(req); if (file.getSize()>StudioAssetValidator.MAX_BYTES) throw new StudioError(HttpStatus.PAYLOAD_TOO_LARGE,"ASSET_TOO_LARGE"); return ResponseEntity.status(201).body(service.upload(key,file.getOriginalFilename(),file.getContentType(),file.getBytes()));
  }
  @PostMapping("/drafts") public ResponseEntity<JsonNode> create(@RequestHeader("Idempotency-Key") String key,@RequestBody JsonNode input,HttpServletRequest req) { checkOrigin(req); checkSession(req); return ResponseEntity.status(201).body(service.create(key,input)); }
  @PatchMapping("/drafts/{id}") public JsonNode edit(@PathVariable java.util.UUID id,@RequestHeader("Idempotency-Key") String key,@RequestBody JsonNode input,HttpServletRequest req) {checkOrigin(req);checkSession(req);return service.edit(id,key,input);}
  @ExceptionHandler(DraftRevision.StaleRevisionException.class) ResponseEntity<Map<String,String>> stale(DraftRevision.StaleRevisionException e) {return ResponseEntity.status(409).body(Map.of("code","STALE_REVISION","message",e.getMessage(),"currentRevisionId",e.currentRevisionId().toString()));}
  @GetMapping("/drafts/{id}") public JsonNode read(@PathVariable java.util.UUID id,HttpServletRequest req) {checkSession(req);return service.read(id);}
  @ExceptionHandler(java.util.NoSuchElementException.class) ResponseEntity<Map<String,String>> missing() {return ResponseEntity.status(404).body(Map.of("code","NOT_FOUND","message","Not found"));}
+ @GetMapping("/session") public Map<String,String> session(HttpServletRequest req) {checkSession(req);return Map.of("brandLabel","Pilot");}
+ @DeleteMapping("/session") public Map<String,Boolean> logout(HttpServletRequest req) {checkOrigin(req);checkSession(req);req.getSession(false).invalidate();return Map.of("signedOut",true);}
+ @GetMapping("/assets/{id}") public JsonNode readAsset(@PathVariable java.util.UUID id,HttpServletRequest req) {checkSession(req);return service.readAsset(id);}
+ @GetMapping("/assets/{id}/content") public ResponseEntity<byte[]> assetContent(@PathVariable java.util.UUID id,@RequestParam long expires,@RequestParam String signature,HttpServletRequest req) {checkSession(req);var a=service.readAssetContent(id,expires,signature);return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(a.mimeType())).body(a.content());}
  @ExceptionHandler(StudioError.class) ResponseEntity<Map<String,String>> error(StudioError e) {return ResponseEntity.status(e.status).body(Map.of("code",e.code,"message",e.code));}
  @ExceptionHandler(StudioIdempotency.ConflictException.class) ResponseEntity<Map<String,String>> conflict() {return ResponseEntity.status(409).body(Map.of("code","IDEMPOTENCY_CONFLICT","message","Key already used"));}
  @ExceptionHandler(IllegalArgumentException.class) ResponseEntity<Map<String,String>> bad(IllegalArgumentException e) {return ResponseEntity.badRequest().body(Map.of("code","INVALID_REQUEST","message",e.getMessage()));}

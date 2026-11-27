@@ -43,6 +43,10 @@ class StudioHttpTest {
   var poster = new ByteArrayOutputStream(); ImageIO.write(new BufferedImage(2,2,BufferedImage.TYPE_INT_RGB),"png",poster);
   var result=mvc.perform(multipart("/api/studio/v1/assets").file(new MockMultipartFile("file","poster.png","image/png",poster.toByteArray())).session(session).header("Origin","http://localhost").header("Idempotency-Key","poster-001")).andExpect(status().isCreated()).andReturn();
   assertNotNull(json.readTree(result.getResponse().getContentAsString()).get("id"));
+  var posterResponse=json.readTree(result.getResponse().getContentAsString());
+  var posterUrl=java.net.URI.create(posterResponse.get("url").asText());
+  mvc.perform(get(posterUrl).session(session)).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+  mvc.perform(get(posterUrl)).andExpect(status().isUnauthorized());
   var pdf = new ByteArrayOutputStream();
   try(var doc=new PDDocument()) { var page=new PDPage(); doc.addPage(page); try(var stream=new PDPageContentStream(doc,page)) {stream.beginText(); stream.setFont(new PDType1Font(Standard14Fonts.FontName.HELVETICA),12); stream.newLineAtOffset(20,100); stream.showText("Program 21:00"); stream.endText();} doc.save(pdf); }
   var pdfResult=mvc.perform(multipart("/api/studio/v1/assets").file(new MockMultipartFile("file","program.pdf","application/pdf",pdf.toByteArray())).session(session).header("Origin","http://localhost").header("Idempotency-Key","program-001")).andExpect(status().isCreated()).andReturn();
@@ -64,6 +68,9 @@ class StudioHttpTest {
   assertEquals(posterId,saved.get("imageAssetId").asText());
   assertEquals(posterId,saved.get("sources").get(0).get("assetId").asText());
   assertEquals(pdfId,saved.get("sources").get(1).get("assetId").asText());
+  mvc.perform(patch("/api/studio/v1/drafts/"+draftId).session(session).header("Origin","http://localhost").header("Idempotency-Key","edit-002").contentType("application/json").content(edit.toString())).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("STALE_REVISION"));
+  var repeat=mvc.perform(patch("/api/studio/v1/drafts/"+draftId).session(session).header("Origin","http://localhost").header("Idempotency-Key","edit-001").contentType("application/json").content(edit.toString())).andExpect(status().isOk()).andReturn();
+  assertEquals(json.readTree(edited.getResponse().getContentAsString()),json.readTree(repeat.getResponse().getContentAsString()));
   verifyNoInteractions(provider);
  }
 }
