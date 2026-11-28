@@ -29,7 +29,7 @@ class StudioLegacyMigrationTest {
         }
         var result = Flyway.configure().dataSource(db.getJdbcUrl(), db.getUsername(), db.getPassword())
                 .locations("classpath:db/migration").load().migrate();
-        assertEquals(2, result.migrationsExecuted);
+        assertEquals(12, result.migrationsExecuted);
         try (var connection = DriverManager.getConnection(db.getJdbcUrl(), db.getUsername(), db.getPassword())) {
             try (var statement = connection.prepareStatement("SELECT text,title,status FROM content WHERE id=?")) {
                 statement.setObject(1, id);

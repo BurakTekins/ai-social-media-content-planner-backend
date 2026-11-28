@@ -36,6 +36,12 @@ public class ContentService {
 
     private final ContentRepository contentRepository;
     private final LocalMediaStorage mediaStorage;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.globalcodelabs.socialmediaplanner.studio.StudioPublicationGuard studioPublicationGuard;
+
+    public void assertLegacyMutable(UUID contentId) {
+        if (studioPublicationGuard != null) studioPublicationGuard.requireLegacyMutable(contentId);
+    }
 
     @Transactional
     public Content create(Content content) {
@@ -99,6 +105,7 @@ public class ContentService {
 
     @Transactional
     public Content updateDraft(UUID contentId, String title, String text, List<String> hashtags) {
+        assertLegacyMutable(contentId);
         Content content = findRequired(contentId);
         content.updateDraft(title, text, hashtags);
         initializeMedia(content);
@@ -114,6 +121,7 @@ public class ContentService {
             String provider,
             String model
     ) {
+        assertLegacyMutable(contentId);
         Content content = findRequiredWithMedia(contentId);
         content.updateDraft(null, text, hashtags);
         content.recordTextGeneration(provider, model);
@@ -131,6 +139,7 @@ public class ContentService {
             String provider,
             String model
     ) {
+        assertLegacyMutable(contentId);
         Content content = findRequiredWithMedia(contentId);
         String replacedStorageKey = content.replaceMedia(
                 mediaType,
@@ -148,6 +157,7 @@ public class ContentService {
 
     @Transactional
     public Content replaceDraftMedia(UUID contentId, MediaType mediaType, UploadedMedia uploadedMedia) {
+        assertLegacyMutable(contentId);
         Content content = findRequiredWithMedia(contentId);
         StoredMedia storedMedia = mediaStorage.store(
                 mediaType,
@@ -175,6 +185,7 @@ public class ContentService {
 
     @Transactional
     public Content removeDraftMedia(UUID contentId, MediaType mediaType) {
+        assertLegacyMutable(contentId);
         Content content = findRequiredWithMedia(contentId);
         content.findMedia(mediaType)
                 .orElseThrow(() -> new ContentMediaNotFoundException(contentId, mediaType));
@@ -196,6 +207,7 @@ public class ContentService {
 
     @Transactional
     public Content schedule(UUID contentId, OffsetDateTime scheduledAt) {
+        assertLegacyMutable(contentId);
         Content content = findRequired(contentId);
         switch (content.status()) {
             case DRAFT -> content.schedule(scheduledAt);
@@ -213,6 +225,7 @@ public class ContentService {
 
     @Transactional
     public Content cancelSchedule(UUID contentId) {
+        assertLegacyMutable(contentId);
         Content content = findRequired(contentId);
         content.cancelSchedule();
         initializeMedia(content);
@@ -222,6 +235,7 @@ public class ContentService {
 
     @Transactional
     public Content markReviewPublished(UUID contentId) {
+        assertLegacyMutable(contentId);
         Content content = findRequiredWithMedia(contentId);
         content.markPublishedAfterReview();
         log.info("Publication review resolved manually contentId={} decision=PUBLISHED", contentId);
@@ -230,6 +244,7 @@ public class ContentService {
 
     @Transactional
     public Content markReviewFailed(UUID contentId) {
+        assertLegacyMutable(contentId);
         Content content = findRequiredWithMedia(contentId);
         content.markFailedAfterReview();
         log.info("Publication review resolved manually contentId={} decision=FAILED", contentId);
@@ -238,6 +253,7 @@ public class ContentService {
 
     @Transactional
     public void deleteDraft(UUID contentId) {
+        assertLegacyMutable(contentId);
         Content content = findRequiredWithMedia(contentId);
         content.ensureDeletable();
         List<String> mediaStorageKeys = content.media().stream()

@@ -451,7 +451,7 @@ public class GeminiProviderClient extends AbstractAiProviderClient implements Re
                 .body(new GeminiRequest(
                         List.of(new GeminiContent(
                                 "user",
-                                List.of(new GeminiRequestPart(request.prompt()))
+                                requestParts(request)
                         )),
                         generationConfig
                 ))
@@ -492,7 +492,12 @@ public class GeminiProviderClient extends AbstractAiProviderClient implements Re
     private record GeminiContent(String role, List<GeminiRequestPart> parts) {
     }
 
-    private record GeminiRequestPart(String text) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private record GeminiRequestPart(String text,InlineData inlineData) { }
+    private static List<GeminiRequestPart> requestParts(AiGenerationRequest request) {
+        var parts=new java.util.ArrayList<GeminiRequestPart>();
+        for(var image:request.referenceImages())parts.add(new GeminiRequestPart(null,new InlineData(image.mimeType(),java.util.Base64.getEncoder().encodeToString(image.bytes()))));
+        parts.add(new GeminiRequestPart(request.prompt(),null));return parts;
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)

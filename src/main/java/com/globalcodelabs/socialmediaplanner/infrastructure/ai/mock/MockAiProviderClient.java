@@ -77,11 +77,24 @@ public class MockAiProviderClient implements AiProviderClient {
 
     private String createMockOutput(AiGenerationRequest request) {
         String fingerprint = Integer.toUnsignedString(request.prompt().hashCode(), 16);
+        if(request.capability()==com.globalcodelabs.socialmediaplanner.domain.enums.AiCapability.TEXT && request.prompt().startsWith("STUDIO_STORYBOARD:")) return "{\"scenes\":[{\"description\":\"Opening scene\",\"durationSeconds\":5,\"overlayText\":\"\"},{\"description\":\"Closing scene\",\"durationSeconds\":5,\"overlayText\":\"\"}]}";
+        if(request.capability()==com.globalcodelabs.socialmediaplanner.domain.enums.AiCapability.IMAGE && (request.prompt().startsWith("STUDIO_KEYFRAME:") || request.prompt().startsWith("STUDIO_IMAGE:"))) return fixtureImage(fingerprint);
         return switch (request.capability()) {
             case TEXT -> createTextOutput(request.provider(), request.prompt(), fingerprint);
             case IMAGE -> "mock://" + request.provider() + "/image/" + fingerprint + ".png";
             case VIDEO -> "mock://" + request.provider() + "/video/" + fingerprint + ".mp4";
         };
+    }
+
+    private String fixtureImage(String fingerprint) {
+        try {
+            var image=new java.awt.image.BufferedImage(32,48,java.awt.image.BufferedImage.TYPE_INT_RGB);
+            var graphics=image.createGraphics();
+            try {graphics.setColor(new java.awt.Color((int)Long.parseLong(fingerprint,16)));graphics.fillRect(0,0,32,48);} finally {graphics.dispose();}
+            var bytes=new java.io.ByteArrayOutputStream();
+            if(!javax.imageio.ImageIO.write(image,"png",bytes)) throw new IllegalStateException("PNG encoder unavailable");
+            return "data:image/png;base64,"+java.util.Base64.getEncoder().encodeToString(bytes.toByteArray());
+        } catch(java.io.IOException e) {throw new IllegalStateException("Could not create fixture",e);}
     }
 
     private String createTextOutput(String provider, String prompt, String fingerprint) {

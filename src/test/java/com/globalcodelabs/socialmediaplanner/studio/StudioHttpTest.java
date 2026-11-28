@@ -35,7 +35,7 @@ class StudioHttpTest {
  @Container static final PostgreSQLContainer<?> db = new PostgreSQLContainer<>("postgres:16-alpine");
  @DynamicPropertySource static void db(DynamicPropertyRegistry p) { p.add("spring.datasource.url",db::getJdbcUrl); p.add("spring.datasource.username",db::getUsername); p.add("spring.datasource.password",db::getPassword); }
  @Configuration(proxyBeanMethods=false) @EnableAutoConfiguration @EntityScan(basePackageClasses=ApplicationSetting.class) @EnableJpaRepositories(basePackageClasses=ApplicationSettingRepository.class)
- @Import({DraftRevisionStore.class,StudioAssetStore.class,StudioAssetValidator.class,StudioIdempotency.class,StudioService.class,StudioController.class}) static class Config {}
+ @Import({DraftRevisionStore.class,StudioSceneStore.class,StudioAssetStore.class,StudioAssetValidator.class,StudioIdempotency.class,StudioService.class,StudioController.class}) static class Config {}
  @Autowired MockMvc mvc; @Autowired ObjectMapper json; @MockitoBean AiProviderClient provider; @MockitoBean com.globalcodelabs.socialmediaplanner.infrastructure.extraction.DefaultSourceTextExtractor extractor;
  @Test void posterAndPdfRoundTrip() throws Exception {
   org.mockito.Mockito.when(extractor.extractDocumentBytes(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.any())).thenReturn("Program");

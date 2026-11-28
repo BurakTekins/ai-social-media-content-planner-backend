@@ -361,6 +361,19 @@ public class Content {
         this.updatedAt = publishedAt;
     }
 
+    /** Records a confirmed manual publication without contacting a social provider. */
+    public void recordManualPublication(OffsetDateTime when) {
+        requireStatus(ContentStatus.DRAFT, ContentStatus.PUBLISHED);
+        if (when == null || when.isAfter(OffsetDateTime.now(ZoneOffset.UTC))) {
+            throw new DomainException("Manual publication time must be in the past");
+        }
+        this.status = ContentStatus.PUBLISHED;
+        this.scheduledAt = when.withOffsetSameInstant(ZoneOffset.UTC);
+        this.publishedAt = this.scheduledAt;
+        this.publicationCheckedAt = OffsetDateTime.now(ZoneOffset.UTC);
+        this.updatedAt = this.publicationCheckedAt;
+    }
+
     public void markPublishedAfterReview() {
         requireStatus(ContentStatus.REVIEW_REQUIRED, ContentStatus.PUBLISHED);
         this.status = ContentStatus.PUBLISHED;

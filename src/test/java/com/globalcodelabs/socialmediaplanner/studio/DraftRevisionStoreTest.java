@@ -92,4 +92,16 @@ class DraftRevisionStoreTest {
         assertThrows(StudioIdempotency.ConflictException.class,()->idempotency.executeJson("operator","test-json","nested-key-001",changed,()->mapper.createObjectNode()));
     }
 
+    @Test void generatedCaptionPreservesUnrelatedEditsAndRejectsChangedInputs() {
+        UUID draftId=UUID.randomUUID();
+        var initial=new DraftRevision(UUID.randomUUID(),"brief",mapper.createArrayNode(),"old",mapper.createObjectNode(),null);
+        store.create(draftId,initial);
+        var edited=store.edit(draftId,initial.id(),current->{var overlay=mapper.createObjectNode().put("title","New title");return new DraftRevision(UUID.randomUUID(),current.brief(),current.sources(),current.caption(),overlay,null);});
+        var generated=store.completeCaption(draftId,initial.id(),"generated");
+        assertEquals("generated",generated.caption());
+        assertEquals("New title",generated.overlay().path("title").asText());
+        assertNotEquals(edited.id(),generated.id());
+        assertThrows(DraftRevision.StaleRevisionException.class,()->store.completeCaption(draftId,initial.id(),"older result"));
+    }
+
 }

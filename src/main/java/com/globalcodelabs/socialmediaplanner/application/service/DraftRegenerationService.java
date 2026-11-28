@@ -133,6 +133,7 @@ public class DraftRegenerationService {
     }
 
     private Content loadRegeneratable(UUID contentId) {
+        contentService.assertLegacyMutable(contentId);
         Content content = contentService.findById(contentId);
         content.ensureRegeneratable();
         return content;

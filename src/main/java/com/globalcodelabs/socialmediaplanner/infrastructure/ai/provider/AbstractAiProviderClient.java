@@ -53,6 +53,7 @@ abstract class AbstractAiProviderClient implements AiProviderClient {
         if (!providerName.equals(request.provider())) {
             throw new IllegalArgumentException(getClass().getSimpleName() + " cannot handle " + request.provider());
         }
+        if(!request.referenceImages().isEmpty() && !providerName.equals("gemini")) throw new IllegalArgumentException("Provider does not support reference images");
         validateRequest(request);
 
         ResolvedApiCredential credential = apiCredentialService.resolveActive(

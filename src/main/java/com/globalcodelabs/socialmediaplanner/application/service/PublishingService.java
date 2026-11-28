@@ -44,6 +44,8 @@ public class PublishingService {
     private final GeneralSettingsService generalSettingsService;
     private final PublishingProperties publishingProperties;
     private final PlatformPublishingFailureMapper publishingFailureMapper;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.globalcodelabs.socialmediaplanner.studio.StudioPublicationGuard studioPublicationGuard;
 
     public boolean publishNextDueContent() {
         ClaimedPublication publication = claimNextDueContent();
@@ -137,6 +139,7 @@ public class PublishingService {
                 credential = resolveCredential(providerName);
                 client = socialPlatformClientFactory.resolve(publication.platform());
                 request = toPublishRequest(publication, credential);
+                if (studioPublicationGuard != null) request = studioPublicationGuard.prepare(request);
             } catch (RuntimeException exception) {
                 markDefinitiveFailure(
                         publication.contentId(), publication.platform(), exception, null

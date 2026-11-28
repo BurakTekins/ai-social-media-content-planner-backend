@@ -10,7 +10,8 @@ public record AiGenerationRequest(
         AiCapability capability,
         String prompt,
         String model,
-        Integer videoDurationSeconds
+        Integer videoDurationSeconds,
+        java.util.List<ReferenceImage> referenceImages
 ) {
     public AiGenerationRequest(
             String provider,
@@ -18,14 +19,19 @@ public record AiGenerationRequest(
             String prompt,
             String model
     ) {
-        this(provider, capability, prompt, model, null);
+        this(provider, capability, prompt, model, null, java.util.List.of());
     }
 
+    public AiGenerationRequest(String provider,AiCapability capability,String prompt,String model,Integer videoDurationSeconds) {
+        this(provider,capability,prompt,model,videoDurationSeconds,java.util.List.of());
+    }
     public AiGenerationRequest {
         if (provider == null || provider.isBlank()) {
             throw new IllegalArgumentException("AI provider cannot be blank");
         }
         Objects.requireNonNull(capability, "AI capability cannot be null");
+        referenceImages=referenceImages==null?java.util.List.of():java.util.List.copyOf(referenceImages);
+        if(referenceImages.size()>4 || (capability==AiCapability.VIDEO && !referenceImages.isEmpty()) || referenceImages.stream().mapToLong(image->image.bytes.length).sum()>20L*1024*1024)throw new IllegalArgumentException("Invalid reference images");
         if (prompt == null || prompt.isBlank()) {
             throw new IllegalArgumentException("AI prompt cannot be blank");
         }
@@ -42,5 +48,9 @@ public record AiGenerationRequest(
         if (capability != AiCapability.VIDEO && videoDurationSeconds != null) {
             throw new IllegalArgumentException("Video duration is only valid for video generation");
         }
+    }
+    public record ReferenceImage(String mimeType,byte[] bytes) {
+        public ReferenceImage {if(!java.util.Set.of("image/png","image/jpeg","image/webp").contains(mimeType) || bytes==null || bytes.length==0 || bytes.length>20*1024*1024)throw new IllegalArgumentException("Invalid reference image");bytes=bytes.clone();}
+        @Override public byte[] bytes(){return bytes.clone();}
     }
 }

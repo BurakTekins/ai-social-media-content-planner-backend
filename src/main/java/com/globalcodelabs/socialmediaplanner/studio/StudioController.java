@@ -18,8 +18,8 @@ import java.util.Map;
 public class StudioController {
  private final StudioService service; private final String password; private final String origin;
  public StudioController(StudioService service,@Value("${studio.password:}") String password,@Value("${studio.origin:}") String origin) {this.service=service;this.password=password;this.origin=origin;}
- private void checkOrigin(HttpServletRequest req) { if (origin.isBlank() || !origin.equals(req.getHeader("Origin"))) throw new StudioError(HttpStatus.FORBIDDEN,"ORIGIN_DENIED"); }
- private void checkSession(HttpServletRequest req) { var s=req.getSession(false); if(s==null || !Boolean.TRUE.equals(s.getAttribute("studio.operator"))) throw new StudioError(HttpStatus.UNAUTHORIZED,"UNAUTHORIZED"); }
+ void checkOrigin(HttpServletRequest req) { if (origin.isBlank() || !origin.equals(req.getHeader("Origin"))) throw new StudioError(HttpStatus.FORBIDDEN,"ORIGIN_DENIED"); }
+ void checkSession(HttpServletRequest req) { var s=req.getSession(false); if(s==null || !Boolean.TRUE.equals(s.getAttribute("studio.operator"))) throw new StudioError(HttpStatus.UNAUTHORIZED,"UNAUTHORIZED"); }
  @PostMapping("/session") public Map<String,String> login(@RequestBody Map<String,String> body,HttpServletRequest req) {
   checkOrigin(req); String supplied=body.getOrDefault("password","");
   if(password.isBlank() || !MessageDigest.isEqual(password.getBytes(StandardCharsets.UTF_8),supplied.getBytes(StandardCharsets.UTF_8))) throw new StudioError(HttpStatus.UNAUTHORIZED,"UNAUTHORIZED");
@@ -39,6 +39,8 @@ public class StudioController {
  @GetMapping("/assets/{id}/content") public ResponseEntity<byte[]> assetContent(@PathVariable java.util.UUID id,@RequestParam long expires,@RequestParam String signature,HttpServletRequest req) {checkSession(req);var a=service.readAssetContent(id,expires,signature);return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType(a.mimeType())).body(a.content());}
  @GetMapping("/drafts") public JsonNode list(HttpServletRequest req) {checkSession(req);return service.list();}
  @GetMapping("/drafts/{id}/revisions/{revisionId}") public JsonNode readRevision(@PathVariable java.util.UUID id,@PathVariable java.util.UUID revisionId,HttpServletRequest req) {checkSession(req);return service.readRevision(id,revisionId);}
+ @ExceptionHandler(DraftRevisionStore.PublicationFrozenException.class) ResponseEntity<Map<String,String>> frozen() {return ResponseEntity.status(409).body(Map.of("code","PUBLICATION_FROZEN","message","Published content is frozen"));}
+ @ExceptionHandler(StudioSceneStore.SceneException.class) ResponseEntity<Map<String,String>> scene(StudioSceneStore.SceneException e) {return ResponseEntity.status(409).body(Map.of("code",e.getMessage(),"message",e.getMessage()));}
  @ExceptionHandler(StudioError.class) ResponseEntity<Map<String,String>> error(StudioError e) {return ResponseEntity.status(e.status).body(Map.of("code",e.code,"message",e.code));}
  @ExceptionHandler(StudioIdempotency.ConflictException.class) ResponseEntity<Map<String,String>> conflict() {return ResponseEntity.status(409).body(Map.of("code","IDEMPOTENCY_CONFLICT","message","Key already used"));}
  @ExceptionHandler(IllegalArgumentException.class) ResponseEntity<Map<String,String>> bad(IllegalArgumentException e) {return ResponseEntity.badRequest().body(Map.of("code","INVALID_REQUEST","message",e.getMessage()));}
